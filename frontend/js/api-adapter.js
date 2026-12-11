@@ -373,6 +373,11 @@
     });
   };
 
+  // Admin define a senha de outra conta. Promise<{ ok, msg? }>.
+  FG.definirSenhaUsuario = function (id, senha, senhaAdmin) {
+    return req('POST', '/usuarios/' + encodeURIComponent(id) + '/senha', { senha: senha, senhaAdmin: senhaAdmin });
+  };
+
   // Admin cria administrador: { nome, email, senha }. Promise<{ ok, msg? }>.
   FG.criarAdmin = function (dados) {
     return req('POST', '/usuarios', {

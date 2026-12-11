@@ -3,6 +3,7 @@
 //   POST   /usuarios       cria ADMINISTRADOR
 //   PATCH  /usuarios/:id   aprova / bloqueia / muda papel
 //   DELETE /usuarios/:id   remove
+//   POST   /usuarios/:id/senha  admin define a senha de outra conta
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { query, getPool, sql } from '../db.js';
@@ -10,6 +11,7 @@ import { requireAuth, requireAdmin, signToken, parsePermissoes, abrirSessao, inv
 import { auditar, ACOES } from '../auditoria.js';
 import { erroSenha } from '../validacao.js';
 import { sqlNaFabrica } from '../fabrica.js';
+import { limiteVerificacaoSenha } from '../middlewares/rate-limit.js';
 import { resolverListaEscolhida, rotuloLista } from '../lista-preco.js';
 
 const router = Router();
@@ -217,6 +219,59 @@ router.delete('/usuarios/:id', requireAuth, requireAdmin, async (req, res, next)
     invalidarCacheSessao(id);
     // Nome no detalhe, porque o usuário deixou de existir.
     auditar({ req, acao: ACOES.USUARIO_EXCLUIDO, alvoId: id, detalhe: { nome: alvo.Nome } });
+    res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+
+// POST /api/usuarios/:id/senha  { senha, senhaAdmin }
+// Admin define a senha de qualquer outra conta, inclusive de outro admin.
+// Pede a senha do próprio admin: uma sessão roubada não basta para tomar contas.
+// Derruba todas as sessões do alvo e queima os links de "esqueci minha senha" pendentes.
+router.post('/usuarios/:id/senha', requireAuth, requireAdmin, limiteVerificacaoSenha, async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    if (!id) return res.status(400).json({ erro: 'ID inválido.' });
+    if (id === req.user.id)
+      return res.status(400).json({ erro: 'Para trocar a sua própria senha, use "Esqueci minha senha" na tela de acesso.' });
+    const senha = String(req.body?.senha || '');
+    const senhaAdmin = String(req.body?.senhaAdmin || '');
+    if (!senha || !senhaAdmin)
+      return res.status(400).json({ erro: 'Informe a nova senha e a sua senha de administrador.' });
+
+    const admin = (await query('SELECT SenhaHash FROM dbo.Usuario WHERE UsuarioId = @id', { id: req.user.id }))[0];
+    const hashAdmin = admin?.SenhaHash ? Buffer.from(admin.SenhaHash).toString('utf8') : '';
+    if (!hashAdmin || !(await bcrypt.compare(senhaAdmin, hashAdmin)))
+      return res.status(403).json({ erro: 'A sua senha de administrador está incorreta.' });
+
+    const alvo = (await query(
+      'SELECT UsuarioId, Nome, Email, Papel, EmpresaId FROM dbo.Usuario WHERE UsuarioId = @id', { id }))[0];
+    if (!alvo) return res.status(404).json({ erro: 'Usuário não encontrado.' });
+
+    // Mesmas regras do cadastro; conta de admin exige o mínimo maior.
+    const errSenha = erroSenha(senha, {
+      email: alvo.Email, nome: alvo.Nome,
+      ...(alvo.Papel === 'admin' ? { min: SENHA_MINIMA_ADMIN } : {})
+    });
+    if (errSenha) return res.status(400).json({ erro: errSenha.replace(/ o seu (e-mail|nome)/, ' o $1 do usuário') });
+
+    const hash = await bcrypt.hash(senha, 10);
+    await (await getPool()).request()
+      .input('id', sql.Int, id)
+      .input('hash', sql.VarBinary(256), Buffer.from(hash, 'utf8'))
+      .query(`SET XACT_ABORT ON; BEGIN TRAN;
+              UPDATE dbo.Usuario
+                 SET SenhaHash = @hash, TokenVersion = TokenVersion + 1, AtualizadoEm = SYSUTCDATETIME()
+               WHERE UsuarioId = @id;
+              UPDATE dbo.SenhaReset SET UsadoEm = SYSUTCDATETIME() WHERE UsuarioId = @id AND UsadoEm IS NULL;
+              COMMIT;`);
+    invalidarCacheSessao(id);
+
+    auditar({
+      req, acao: ACOES.SENHA_DEFINIDA_ADMIN,
+      alvoId: id, alvoEmail: alvo.Email, alvoEmpresaId: alvo.EmpresaId,
+      detalhe: { papelAlvo: alvo.Papel }
+    });
+    console.log(`🔑 Senha definida pelo admin #${req.user.id} para o usuário #${id}.`);
     res.json({ ok: true });
   } catch (e) { next(e); }
 });
