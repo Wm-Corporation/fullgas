@@ -530,6 +530,64 @@
     });
   }
 
+  /* ---- Admin define a senha de outra conta ---- */
+  function modalTrocarSenha(u, aoConcluir) {
+    var minimo = u.papel === 'admin' ? SENHA_MINIMA_ADMIN : 8;
+    var back = document.createElement('div');
+    back.className = 'modal-back';
+    back.innerHTML =
+      '<div class="modal"><header><h3>Trocar senha</h3><button class="x">×</button></header>' +
+      '<div class="modal-body">' +
+      '<p class="adm-hint" style="margin-top:0;">Nova senha de <b>' + esc(u.nome) + '</b> (' + esc(u.email) + '). ' +
+      'As sessões abertas desta conta serão encerradas. Passe a senha à pessoa por um canal seguro.</p>' +
+      '<div class="field"><label for="ts-senha">Nova senha * <span class="muted">(mínimo de ' + minimo + ' caracteres)</span></label>' +
+      '<input id="ts-senha" type="password" autocomplete="new-password"></div>' +
+      '<div class="field"><label for="ts-senha2">Repetir a nova senha *</label>' +
+      '<input id="ts-senha2" type="password" autocomplete="new-password"></div>' +
+      '<div class="field"><label for="ts-admin">Sua senha de administrador * <span class="muted">(confirma que é você)</span></label>' +
+      '<input id="ts-admin" type="password" autocomplete="current-password"></div>' +
+      '<p class="na-erro hidden" id="ts-erro"></p>' +
+      '</div>' +
+      '<div class="modal-foot"><button class="btn-line" id="ts-canc">Cancelar</button>' +
+      '<button class="btn-orange" id="ts-ok">Salvar nova senha</button></div></div>';
+    document.body.appendChild(back);
+
+    function fechar() { back.remove(); }
+    back.querySelector('.x').addEventListener('click', fechar);
+    document.getElementById('ts-canc').addEventListener('click', fechar);
+    document.getElementById('ts-senha').focus();
+
+    var erroEl = document.getElementById('ts-erro');
+    function erro(msg) { erroEl.textContent = msg; erroEl.classList.remove('hidden'); }
+
+    var btn = document.getElementById('ts-ok');
+    btn.addEventListener('click', async function () {
+      var senha = document.getElementById('ts-senha').value;
+      var senha2 = document.getElementById('ts-senha2').value;
+      var senhaAdmin = document.getElementById('ts-admin').value;
+      if (!senha) return erro('Digite a nova senha.');
+      if (senha.length < minimo) return erro('A senha precisa de ao menos ' + minimo + ' caracteres.');
+      if (senha !== senha2) return erro('As duas senhas não são iguais.');
+      if (!senhaAdmin) return erro('Digite a sua senha de administrador.');
+
+      erroEl.classList.add('hidden');
+      btn.disabled = true; btn.textContent = 'Salvando…';
+      var r = await FG.definirSenhaUsuario(u.id, senha, senhaAdmin);
+      if (!r.ok) {
+        erro(r.msg || 'Não foi possível trocar a senha.');
+        btn.disabled = false; btn.textContent = 'Salvar nova senha';
+        return;
+      }
+      fechar();
+      if (aoConcluir) aoConcluir();   // fecha também o painel "Gerenciar"
+      FG.toast('Senha de ' + u.nome + ' trocada. As sessões abertas dessa conta foram encerradas.');
+    });
+
+    Array.prototype.forEach.call(back.querySelectorAll('input'), function (inp) {
+      inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') btn.click(); });
+    });
+  }
+
   /* ---- Painel de gestão do usuário: um cartão por ação ---- */
   function modalUsuario(u, voltar) {
     var interna = u.gestor === false;
@@ -586,6 +644,11 @@
         : 'Dá acesso total a este painel: pedidos, catálogo, chassis, clientes e Tiny. A conta migra para a aba Administradores ' +
           'e a empresa dela (' + esc(u.empresa || '—') + ') passa a contar como Fábrica: sai da lista de concessionárias.',
       ehAdmin ? 'Tornar cliente' : 'Tornar admin', '']);
+
+    cards.push(['senha', '🔑', 'Trocar senha',
+      'Define uma nova senha para ' + esc(u.nome) + '. Todas as sessões abertas desta conta são encerradas ' +
+      'e ela passa a entrar só com a senha nova.',
+      'Trocar senha', '']);
 
     cards.push(['bloq', u.status === 'bloqueado' ? '🔓' : '🚫',
       u.status === 'bloqueado' ? 'Desbloquear acesso' : 'Bloquear acesso',
@@ -721,6 +784,8 @@
           location.href = '/portal';   // recarrega o app já com a nova sessão
           return;
         }
+
+        if (ac === 'senha') { modalTrocarSenha(u, fechar); return; }
 
         if (ac === 'del') {
           if (!confirm('Excluir o usuário "' + u.nome + '" (' + u.email + ')?\nEsta ação não pode ser desfeita.')) return;

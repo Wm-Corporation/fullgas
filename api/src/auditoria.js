@@ -11,7 +11,9 @@ export const ACOES = {
   STATUS_ALTERADO: 'status_alterado',
   USUARIO_EXCLUIDO: 'usuario_excluido',
   // Preço que a concessionária paga (migration 048).
-  LISTA_PRECO_ALTERADA: 'lista_preco_alterada'
+  LISTA_PRECO_ALTERADA: 'lista_preco_alterada',
+  // Admin definiu a senha de outra conta (a senha nunca vai para a trilha).
+  SENHA_DEFINIDA_ADMIN: 'senha_definida_admin'
 };
 
 // Grava uma linha na trilha. Pode ser chamada sem await.
