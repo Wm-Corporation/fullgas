@@ -176,8 +176,9 @@
     caixaArvore.classList.toggle('hidden', !abrir);
     botaoArvore.textContent = (abrir ? '▾' : '▸') + ' Navegar pela árvore de modelos';
   });
-  function montarArvore() { escolhas = []; desenharArvore(); }
-  function desenharArvore() {
+  // Abre já com a primeira opção do primeiro nível que tem escolha.
+  function montarArvore() { escolhas = []; desenharArvore(true); }
+  function desenharArvore(preencher) {
     var html = '';
     var base = estado.modelos;
     for (var nivel = 0; ; nivel++) {
@@ -191,7 +192,10 @@
       var vistos = {}, opcoes = [];
       abaixo.forEach(function (m) { var v = m.caminho[nivel]; if (!vistos[v]) { vistos[v] = 1; opcoes.push(v); } });
       opcoes.sort(function (a, b) { return a.localeCompare(b, 'pt-BR', { numeric: true }); });
-      if (opcoes.length === 1 && escolhas[nivel] === undefined) escolhas[nivel] = opcoes[0];
+      if (escolhas[nivel] === undefined && (opcoes.length === 1 || preencher)) {
+        if (opcoes.length > 1) preencher = false;
+        escolhas[nivel] = opcoes[0];
+      }
       html += '<select data-nivel="' + nivel + '"><option value="">Escolha…</option>' + opcoes.map(function (v) {
         return '<option' + (escolhas[nivel] === v ? ' selected' : '') + '>' + esc(v) + '</option>';
       }).join('') + '</select>';
