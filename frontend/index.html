@@ -2,6 +2,23 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
+  <!-- Visita de celular: manda para o app dedicado (app.fullgas.app.br). Roda antes
+       de qualquer outra coisa, para não piscar a tela desktop. "?desktop=1" ou o
+       cookie fg_desktop guardam a escolha de quem prefere continuar aqui. -->
+  <script>(function(){
+    try {
+      var qs = new URLSearchParams(location.search);
+      if (qs.get('desktop') === '1') {
+        document.cookie = 'fg_desktop=1; path=/; max-age=' + (60 * 60 * 24 * 30);
+        return;
+      }
+      if (document.cookie.indexOf('fg_desktop=1') !== -1) return;
+      var ua = navigator.userAgent || '';
+      var celular = /Android.*Mobile|iPhone|iPod|Windows Phone|BlackBerry/i.test(ua);
+      if (!celular) return;
+      location.replace('https://app.fullgas.app.br/');
+    } catch (e) {}
+  })();</script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>FULLGAS B2B — Acesso</title>
   <link rel="icon" type="image/png" href="img/favicon.png?v=20261028a">
