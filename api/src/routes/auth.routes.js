@@ -401,6 +401,16 @@ router.get('/sessao', requireAuth, async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+// GET /api/auth/csrf — devolve o valor do token anti-CSRF pro próprio usuário autenticado.
+// Não é um dado novo nem mais sensível: é o MESMO valor que já vai no cookie fg_csrf
+// (não-httpOnly, feito pra ser lido por JS), só que por um cookie sem Domain, host-only
+// pra fullgas.app.br — invisível a document.cookie num app servido noutro host (ex.:
+// app.fullgas.app.br). Essa rota existe só pra isso: o app cross-origin pegar o mesmo
+// valor por fora do cookie, pra poder mandar de volta no header X-CSRF-Token.
+router.get('/csrf', requireAuth, (req, res) => {
+  res.json({ csrf: req.user.csrf || '' });
+});
+
 // POST /api/auth/identidade/voltar — devolve o admin à própria conta (claim `imp`), revalidado no banco.
 router.post('/identidade/voltar', requireAuth, async (req, res, next) => {
   try {
